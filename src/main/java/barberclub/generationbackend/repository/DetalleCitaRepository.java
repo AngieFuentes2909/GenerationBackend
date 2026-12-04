@@ -7,4 +7,6 @@ import java.util.List;
 public interface DetalleCitaRepository extends JpaRepository<DetalleCita, Long> {
 
     List<DetalleCita> findByIdCita(Long idCita);
+
+    boolean existsByIdServicio(Long idServicio);
 }
