@@ -1,5 +1,6 @@
 package barberclub.generationbackend.controllers;
 
+import barberclub.generationbackend.dto.CitaUpdateRequest;
 import barberclub.generationbackend.entity.Cita;
 import barberclub.generationbackend.service.CitaService;
 
@@ -58,11 +59,11 @@ public class CitaController {
                 .body(nuevaCita);
     }
 
-    // PUT: Actualizar una cita
+    // PUT: Actualizar una cita (solo los campos enviados)
     @PutMapping("/{id}")
     public ResponseEntity<Cita> actualizarCita(
             @PathVariable("id") Integer id,
-            @RequestBody Cita cita) {
+            @RequestBody CitaUpdateRequest cita) {
 
         return citaService.actualizarCita(id, cita)
                 .map(ResponseEntity::ok)

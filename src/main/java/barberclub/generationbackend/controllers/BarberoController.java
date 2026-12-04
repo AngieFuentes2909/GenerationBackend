@@ -5,7 +5,6 @@ import barberclub.generationbackend.dto.BarberoResponse;
 import barberclub.generationbackend.service.BarberoService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,11 +20,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/barberos")
-@CrossOrigin(originPatterns = {
-        "http://localhost:*",
-        "http://127.0.0.1:*",
-        "https://*.github.io"
-})
 public class BarberoController {
 
     private final BarberoService service;
