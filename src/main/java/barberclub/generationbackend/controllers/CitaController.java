@@ -2,11 +2,15 @@ package barberclub.generationbackend.controllers;
 
 import barberclub.generationbackend.dto.CitaUpdateRequest;
 import barberclub.generationbackend.entity.Cita;
+import barberclub.generationbackend.entity.Usuario;
 import barberclub.generationbackend.service.CitaService;
+import barberclub.generationbackend.service.UsuarioService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -15,42 +19,65 @@ import java.util.List;
 public class CitaController {
 
     private final CitaService citaService;
+    private final UsuarioService usuarioService;
 
-    // Inyeccion de dependencias
-    public CitaController(CitaService citaService) {
+    public CitaController(CitaService citaService, UsuarioService usuarioService) {
         this.citaService = citaService;
+        this.usuarioService = usuarioService;
     }
 
-    // GET: Listar todas las citas
+    /**
+     * Solo ADMIN: listado global de citas.
+     */
     @GetMapping
     public ResponseEntity<List<Cita>> listarCitas() {
         return ResponseEntity.ok(citaService.listarCitas());
     }
 
-    // GET: Buscar una cita por ID
+    /**
+     * ADMIN o el dueno de la cita.
+     */
     @GetMapping("/{id}")
-    public ResponseEntity<Cita> buscarPorId(
-            @PathVariable("id") Integer id) {
+    public ResponseEntity<Cita> buscarPorId(@PathVariable("id") Integer id,
+                                            Authentication authentication) {
 
-        return citaService.buscarPorId(id)
-                .map(ResponseEntity::ok)
-                .orElseGet(() ->
-                        ResponseEntity.notFound().build());
+        Cita cita = citaService.buscarPorId(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "No existe una cita con id " + id + "."));
+
+        validarAccesoACita(cita, authentication);
+        return ResponseEntity.ok(cita);
     }
 
-    // GET: Consultar las citas de un usuario
+    /**
+     * ADMIN o el propio usuario.
+     */
     @GetMapping("/usuario/{idUsuario}")
     public ResponseEntity<List<Cita>> listarPorUsuario(
-            @PathVariable("idUsuario") Integer idUsuario) {
+            @PathVariable("idUsuario") Integer idUsuario,
+            Authentication authentication) {
 
-        return ResponseEntity.ok(
-                citaService.listarPorUsuario(idUsuario));
+        if (!esAdmin(authentication)
+                && !idUsuario.equals(usuarioActual(authentication).getIdUsuario().intValue())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "No puedes consultar las citas de otro usuario.");
+        }
+
+        return ResponseEntity.ok(citaService.listarPorUsuario(idUsuario));
     }
 
-    // POST: Crear una nueva cita
+    /**
+     * CLIENTE o ADMIN. Un CLIENTE solo puede crear citas a su propio nombre.
+     */
     @PostMapping
-    public ResponseEntity<Cita> crearCita(
-            @RequestBody Cita cita) {
+    public ResponseEntity<Cita> crearCita(@RequestBody Cita cita,
+                                          Authentication authentication) {
+
+        if (!esAdmin(authentication)) {
+            Usuario usuario = usuarioActual(authentication);
+            cita.setIdUsuario(usuario.getIdUsuario().intValue());
+            cita.setEstado("PENDIENTE");
+        }
 
         Cita nuevaCita = citaService.crearCita(cita);
 
@@ -59,7 +86,9 @@ public class CitaController {
                 .body(nuevaCita);
     }
 
-    // PUT: Actualizar una cita (solo los campos enviados)
+    /**
+     * Solo ADMIN: modificar una cita.
+     */
     @PutMapping("/{id}")
     public ResponseEntity<Cita> actualizarCita(
             @PathVariable("id") Integer id,
@@ -71,7 +100,9 @@ public class CitaController {
                         ResponseEntity.notFound().build());
     }
 
-    // DELETE: Eliminar una cita
+    /**
+     * Solo ADMIN: eliminar una cita.
+     */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminarCita(
             @PathVariable("id") Integer id) {
@@ -81,5 +112,26 @@ public class CitaController {
         }
 
         return ResponseEntity.notFound().build();
+    }
+
+    /* ---------- helpers ---------- */
+
+    private void validarAccesoACita(Cita cita, Authentication authentication) {
+        if (!esAdmin(authentication)
+                && !cita.getIdUsuario().equals(usuarioActual(authentication).getIdUsuario().intValue())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "No puedes consultar una cita de otro usuario.");
+        }
+    }
+
+    private boolean esAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
+
+    private Usuario usuarioActual(Authentication authentication) {
+        return usuarioService.buscarEntidadPorEmail(authentication.getName())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "Usuario no encontrado."));
     }
 }
