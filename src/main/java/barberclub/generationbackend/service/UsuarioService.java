@@ -1,72 +1,124 @@
 package barberclub.generationbackend.service;
 
+import barberclub.generationbackend.dto.RegistroRequest;
+import barberclub.generationbackend.dto.UsuarioResponse;
+import barberclub.generationbackend.dto.UsuarioUpdateRequest;
 import barberclub.generationbackend.entity.Usuario;
 import barberclub.generationbackend.repository.UsuarioRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class UsuarioService {
 
+    private static final Set<String> ROLES_VALIDOS = Set.of("CLIENTE", "ADMIN");
+
     private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UsuarioService(UsuarioRepository usuarioRepository) {
+    public UsuarioService(UsuarioRepository usuarioRepository,
+                          PasswordEncoder passwordEncoder) {
         this.usuarioRepository = usuarioRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
-    public List<Usuario> listarTodos() {
-        return usuarioRepository.findAll();
+    @Transactional(readOnly = true)
+    public List<UsuarioResponse> listarTodos() {
+        return usuarioRepository.findAll().stream()
+                .map(UsuarioResponse::from)
+                .toList();
     }
 
-    public Optional<Usuario> buscarPorId(Long id) {
-        return usuarioRepository.findById(id);
+    @Transactional(readOnly = true)
+    public Optional<UsuarioResponse> buscarPorId(Long id) {
+        return usuarioRepository.findById(id).map(UsuarioResponse::from);
     }
 
-    public Usuario registrar(Usuario usuario) {
-        if (usuarioRepository.existsByEmail(usuario.getEmail())) {
-            throw new IllegalArgumentException("Ya existe un usuario registrado con el email: " + usuario.getEmail());
+    @Transactional(readOnly = true)
+    public Optional<Usuario> buscarEntidadPorEmail(String email) {
+        return usuarioRepository.findByEmail(email);
+    }
+
+    @Transactional
+    public UsuarioResponse registrar(RegistroRequest request) {
+        String email = normalizarEmail(request.email());
+
+        if (usuarioRepository.existsByEmailIgnoreCase(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ya existe un usuario registrado con el email: " + email);
         }
-        if (usuario.getRol() == null || usuario.getRol().isBlank()) {
-            usuario.setRol("CLIENTE");
-        } else {
-            usuario.setRol(usuario.getRol().toUpperCase());
-        }
-        return usuarioRepository.save(usuario);
+
+        Usuario usuario = new Usuario(
+                request.nombre().trim(),
+                email,
+                request.telefono().trim(),
+                passwordEncoder.encode(request.password()),
+                "CLIENTE"
+        );
+
+        return UsuarioResponse.from(usuarioRepository.save(usuario));
     }
 
-    public Optional<Usuario> login(String email, String password) {
-        return usuarioRepository.findByEmail(email)
-                .filter(usuario -> usuario.getPassword().equals(password));
-    }
+    @Transactional
+    public Optional<UsuarioResponse> actualizar(Long id, UsuarioUpdateRequest datos) {
+        return usuarioRepository.findById(id).map(usuario -> {
 
-    public Optional<Usuario> actualizar(Long id, Usuario datosActualizados) {
-        return usuarioRepository.findById(id).map(usuarioExistente -> {
-            if (datosActualizados.getNombre() != null && !datosActualizados.getNombre().isBlank()) {
-                usuarioExistente.setNombre(datosActualizados.getNombre());
+            if (textoConContenido(datos.nombre())) {
+                usuario.setNombre(datos.nombre().trim());
             }
-            if (datosActualizados.getEmail() != null && !datosActualizados.getEmail().isBlank()) {
-                usuarioExistente.setEmail(datosActualizados.getEmail());
+
+            if (textoConContenido(datos.email())) {
+                String email = normalizarEmail(datos.email());
+                if (!email.equalsIgnoreCase(usuario.getEmail())
+                        && usuarioRepository.existsByEmailIgnoreCase(email)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Ya existe un usuario registrado con el email: " + email);
+                }
+                usuario.setEmail(email);
             }
-            if (datosActualizados.getTelefono() != null && !datosActualizados.getTelefono().isBlank()) {
-                usuarioExistente.setTelefono(datosActualizados.getTelefono());
+
+            if (textoConContenido(datos.telefono())) {
+                usuario.setTelefono(datos.telefono().trim());
             }
-            if (datosActualizados.getPassword() != null && !datosActualizados.getPassword().isBlank()) {
-                usuarioExistente.setPassword(datosActualizados.getPassword());
+
+            if (textoConContenido(datos.password())) {
+                usuario.setPassword(passwordEncoder.encode(datos.password()));
             }
-            if (datosActualizados.getRol() != null && !datosActualizados.getRol().isBlank()) {
-                usuarioExistente.setRol(datosActualizados.getRol().toUpperCase());
+
+            if (textoConContenido(datos.rol())) {
+                String rol = datos.rol().trim().toUpperCase();
+                if (!ROLES_VALIDOS.contains(rol)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "El rol debe ser CLIENTE o ADMIN.");
+                }
+                usuario.setRol(rol);
             }
-            return usuarioRepository.save(usuarioExistente);
+
+            return UsuarioResponse.from(usuarioRepository.save(usuario));
         });
     }
 
+    @Transactional
     public boolean eliminar(Long id) {
         if (usuarioRepository.existsById(id)) {
             usuarioRepository.deleteById(id);
             return true;
         }
         return false;
+    }
+
+    private String normalizarEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase();
+    }
+
+    private boolean textoConContenido(String texto) {
+        return texto != null && !texto.isBlank();
     }
 }
