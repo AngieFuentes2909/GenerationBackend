@@ -1,9 +1,12 @@
 package barberclub.generationbackend.controllers;
 
 import barberclub.generationbackend.entity.DetalleCita;
+import barberclub.generationbackend.service.CitaService;
 import barberclub.generationbackend.service.DetalleCitaService;
+import barberclub.generationbackend.service.UsuarioService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -13,9 +16,16 @@ import java.util.List;
 public class DetalleCitaController {
 
     private final DetalleCitaService detalleCitaService;
+    private final CitaService citaService;
+    private final UsuarioService usuarioService;
 
-    public DetalleCitaController(DetalleCitaService detalleCitaService) {
+    public DetalleCitaController(
+            DetalleCitaService detalleCitaService,
+            CitaService citaService,
+            UsuarioService usuarioService) {
         this.detalleCitaService = detalleCitaService;
+        this.citaService = citaService;
+        this.usuarioService = usuarioService;
     }
 
     @GetMapping
@@ -36,9 +46,18 @@ public class DetalleCitaController {
     }
 
     @PostMapping
-    public ResponseEntity<DetalleCita> crear(@RequestBody DetalleCita detalleCita) {
-        DetalleCita creado = detalleCitaService.guardar(detalleCita);
-        return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    public ResponseEntity<DetalleCita> crear(
+            @RequestBody DetalleCita detalle,
+            Authentication auth) {
+        var usuario = usuarioService.buscarEntidadPorEmail(auth.getName()).orElseThrow();
+        var cita = citaService.buscarPorId(detalle.getIdCita().intValue()).orElseThrow();
+        boolean admin = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        if (!admin && cita.getIdUsuario() != usuario.getIdUsuario().intValue()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        detalle.setIdDetalle(null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(detalleCitaService.guardar(detalle));
     }
 
     @PutMapping("/{id}")
