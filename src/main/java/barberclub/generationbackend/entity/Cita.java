@@ -36,6 +36,12 @@ public class Cita {
     @Column(name = "metodo_pago", length = 20)
     private String metodoPago = "EFECTIVO";
 
+    @Column(length = 100)
+    private String sede;
+
+    @Column(length = 300)
+    private String observacion;
+
     @Column(name = "fecha_creacion", updatable = false)
     private LocalDateTime fechaCreacion;
 
@@ -114,6 +120,22 @@ public class Cita {
 
     public void setMetodoPago(String metodoPago) {
         this.metodoPago = metodoPago;
+    }
+
+    public String getSede() {
+        return sede;
+    }
+
+    public void setSede(String sede) {
+        this.sede = sede;
+    }
+
+    public String getObservacion() {
+        return observacion;
+    }
+
+    public void setObservacion(String observacion) {
+        this.observacion = observacion;
     }
 
     public LocalDateTime getFechaCreacion() {

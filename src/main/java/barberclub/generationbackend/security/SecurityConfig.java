@@ -1,5 +1,6 @@
 package barberclub.generationbackend.security;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -20,15 +21,6 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
-/**
- * Configuracion central de seguridad: API stateless con JWT y roles.
- *
- * Reglas:
- *  - Catalogo de servicios y barberos: lectura publica.
- *  - Login y registro: publicos (el registro siempre crea CLIENTE).
- *  - Crear cita: CLIENTE o ADMIN.
- *  - Modificar/eliminar citas, CRUD de servicios, barberos y usuarios: ADMIN.
- */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
@@ -44,43 +36,30 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(handling -> handling
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(h -> h
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
-                        // Preflight CORS
+                        // Deja ver el error real (500, 400...) en vez de un 401
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-
-                        // Endpoints publicos
                         .requestMatchers(HttpMethod.POST,
-                                "/api/usuarios/login",
-                                "/api/usuarios/registro").permitAll()
+                                "/api/usuarios/login", "/api/usuarios/registro").permitAll()
                         .requestMatchers(HttpMethod.GET,
-                                "/api/servicios/**",
-                                "/api/barberos/**").permitAll()
-
-                        // Citas
+                                "/api/servicios/**", "/api/barberos/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/citas").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/citas")
-                                .hasAnyRole("CLIENTE", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/citas").hasAnyRole("CLIENTE", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/citas/**").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/citas/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/citas/**").hasRole("ADMIN")
-
-                        // Usuarios: solo ADMIN (excepto login/registro de arriba)
+                        .requestMatchers("/api/citas/**").hasRole("ADMIN")
                         .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
-
-                        // Detalle de citas: solo ADMIN
+                        .requestMatchers(HttpMethod.POST, "/api/detalle-citas")
+                        .hasAnyRole("CLIENTE", "ADMIN")
                         .requestMatchers("/api/detalle-citas/**").hasRole("ADMIN")
-
-                        // Escritura de catalogo: solo ADMIN
                         .requestMatchers("/api/servicios/**", "/api/barberos/**").hasRole("ADMIN")
-
                         .anyRequest().authenticated())
-                .addFilterBefore(
-                        new JwtAuthenticationFilter(jwtService, userDetailsService),
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService, userDetailsService),
                         UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -92,10 +71,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(
-            UserDetailsService userDetailsService,
-            PasswordEncoder passwordEncoder) {
-
+    public AuthenticationManager authenticationManager(UserDetailsService userDetailsService,
+                                                       PasswordEncoder passwordEncoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
         return new ProviderManager(provider);
@@ -105,10 +82,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(List.of(
-                "http://localhost:*",
-                "http://127.0.0.1:*",
-                "https://*.github.io"
-        ));
+                "http://localhost:*", "http://127.0.0.1:*", "https://*.github.io"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setMaxAge(3600L);
