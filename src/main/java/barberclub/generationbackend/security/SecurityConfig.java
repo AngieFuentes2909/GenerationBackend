@@ -44,6 +44,8 @@ public class SecurityConfig {
                         // Deja ver el error real (500, 400...) en vez de un 401
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Documentacion OpenAPI / Swagger UI
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/usuarios/login", "/api/usuarios/registro").permitAll()

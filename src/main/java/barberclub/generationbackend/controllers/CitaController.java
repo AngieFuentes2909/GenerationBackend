@@ -1,10 +1,14 @@
 package barberclub.generationbackend.controllers;
 
+import barberclub.generationbackend.config.OpenApiConfig;
 import barberclub.generationbackend.dto.CitaUpdateRequest;
 import barberclub.generationbackend.entity.Cita;
 import barberclub.generationbackend.entity.Usuario;
 import barberclub.generationbackend.service.CitaService;
 import barberclub.generationbackend.service.UsuarioService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +20,8 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/citas")
+@Tag(name = "Citas", description = "Reserva, consulta y gestion de citas")
+@SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME)
 public class CitaController {
 
     private final CitaService citaService;
@@ -29,6 +35,7 @@ public class CitaController {
     /**
      * Solo ADMIN: listado global de citas.
      */
+    @Operation(summary = "Listar todas las citas", description = "Solo ADMIN.")
     @GetMapping
     public ResponseEntity<List<Cita>> listarCitas() {
         return ResponseEntity.ok(citaService.listarCitas());
@@ -37,6 +44,7 @@ public class CitaController {
     /**
      * ADMIN o el dueno de la cita.
      */
+    @Operation(summary = "Buscar cita por ID", description = "ADMIN o el cliente dueno de la cita.")
     @GetMapping("/{id}")
     public ResponseEntity<Cita> buscarPorId(@PathVariable("id") Integer id,
                                             Authentication authentication) {
@@ -52,6 +60,7 @@ public class CitaController {
     /**
      * ADMIN o el propio usuario.
      */
+    @Operation(summary = "Listar citas por usuario", description = "ADMIN o el propio usuario.")
     @GetMapping("/usuario/{idUsuario}")
     public ResponseEntity<List<Cita>> listarPorUsuario(
             @PathVariable("idUsuario") Integer idUsuario,
@@ -69,6 +78,7 @@ public class CitaController {
     /**
      * CLIENTE o ADMIN. Un CLIENTE solo puede crear citas a su propio nombre.
      */
+    @Operation(summary = "Crear cita", description = "CLIENTE o ADMIN. Un cliente solo puede crear citas a su propio nombre.")
     @PostMapping
     public ResponseEntity<Cita> crearCita(@RequestBody Cita cita,
                                           Authentication authentication) {
@@ -89,6 +99,7 @@ public class CitaController {
     /**
      * Solo ADMIN: modificar una cita.
      */
+    @Operation(summary = "Actualizar cita", description = "Solo ADMIN.")
     @PutMapping("/{id}")
     public ResponseEntity<Cita> actualizarCita(
             @PathVariable("id") Integer id,
@@ -103,6 +114,7 @@ public class CitaController {
     /**
      * Solo ADMIN: eliminar una cita.
      */
+    @Operation(summary = "Eliminar cita", description = "Solo ADMIN.")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminarCita(
             @PathVariable("id") Integer id) {
